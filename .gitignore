@@ -1,0 +1,24 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+knowledge.db
+knowledge.db-*
+*.sqlite
+*.sqlite-*
+pdfs/
+downloads/
+markdown/
+cache/
+.citeloop/
+.idea/
+.vscode/
+.DS_Store
+# downloaded papers / extracted text must never be committed
+*.pdf

@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "citeloop"
+version = "0.1.0"
+description = "Local-first literature loop: multi-source search, institutional PDF fetch, chunk+embed into a single-file SQLite knowledge base, exposed to AI agents over MCP."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "CiteLoop contributors" }]
+keywords = ["academic", "literature", "mcp", "rag", "ezproxy", "sqlite", "research"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Scientific/Engineering",
+]
+dependencies = [
+  "mcp>=2.0",
+  "pymupdf>=1.24",
+  "numpy>=1.26",
+]
+
+[project.optional-dependencies]
+embed = ["dashscope>=1.20"]
+dev = ["ruff>=0.6"]
+
+[project.scripts]
+citeloop = "citeloop.cli:main"
+citeloop-mcp = "citeloop.server:main"
+
+[tool.setuptools.packages.find]
+include = ["citeloop*"]
