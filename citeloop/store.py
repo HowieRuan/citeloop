@@ -248,8 +248,8 @@ class Store:
         ids = [chunk_id for chunk_id, _ in best]
         placeholders = ",".join("?" for _ in ids)
         rows = self.conn.execute(
-            f"SELECT doc_name, text FROM chunks WHERE id IN ({placeholders})", ids).fetchall()
-        by_id = {row[0]: row for row in rows}
+            f"SELECT id, doc_name, text FROM chunks WHERE id IN ({placeholders})", ids).fetchall()
+        by_id = {row[0]: (row[1], row[2]) for row in rows}
         output: List[Tuple[str, str, float]] = []
         for chunk_id, score in best:
             row = by_id.get(chunk_id)

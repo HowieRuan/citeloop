@@ -6,6 +6,8 @@ whenToUse: 找论文/找 DOI/查摘要；要读某篇论文正文；需要下载
 
 # literature-loop（CiteLoop MCP 工具）
 
+English · [中文](SKILL.zh.md)
+
 This skill is a thin wrapper around the `citeloop` MCP server. Prefer the MCP
 tools over ad-hoc scraping; they already handle retries, caching, multi-source
 fallback and rate limits.

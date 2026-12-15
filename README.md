@@ -1,86 +1,117 @@
-# CiteLoop
+# CiteLoop v0.1
 
 **A local-first literature loop for AI-assisted research.**
 Search → fetch (institutional subscription, legally) → chunk → embed → retrieve → cite.
 One SQLite file, one MCP server, no vector database, no daemon.
 
+**English** · [中文](README.zh.md) · [Architecture](docs/ARCHITECTURE.md) · [Compliance](docs/COMPLIANCE.md) · [Skill](skills/literature-loop/SKILL.md) · [Skill 中文](skills/literature-loop/SKILL.zh.md)
+
 ```
-search (OpenAlex / Europe PMC / Crossref / arXiv)
-   → paper_abstract / paper_fulltext          # legal OA full text first
-   → fetch through your library proxy         # subscription PDFs, browser login reuse
-   → chunk + embed into a single SQLite file  # FTS5 + float32 vectors + RRF
-   → agent calls kb_search / paper_* over MCP # any MCP-capable harness
+citeloop search "graph neural networks for molecular property prediction" --limit 5
+citeloop abstract 10.1038/s41586-020-2649-2
+citeloop fulltext 10.1038/s41586-020-2649-2 --chars 4000
+citeloop fetch 10.1234/your-subscribed-doi        # proxy path; ingest happens automatically
+citeloop query "how are GNNs trained on molecules?" --top-k 5
 ```
 
-CiteLoop is extracted from a working personal research setup and released as a
-small, hackable toolkit. It is deliberately boring software: a few Python files,
-standard-library HTTP, SQLite, and PyMuPDF.
-
-> **Compliance first.** The subscription-download path is for *your own* library
-> entitlement, personal reading, rate-limited, never redistribution. See
-> [docs/COMPLIANCE.md](docs/COMPLIANCE.md). No shadow libraries are used or supported.
+Python-ready, MCP-native, bilingual agent skill. Built on public scholarly APIs
+(OpenAlex, Europe PMC, Crossref, Unpaywall, arXiv, bioRxiv) and PyMuPDF.
 
 ---
 
-## Why another literature tool?
+## Why another literature tool
 
-Open-source tooling for the *second half* of the problem is already excellent:
-[paper-search-mcp](https://github.com/openags/paper-search-mcp) covers many search
-sources with OA fallbacks, [zotero-mcp](https://github.com/54yyyu/zotero-mcp) turns a
-Zotero library into an MCP server, and [paper-qa](https://github.com/Future-House/paper-qa)
-does citation-grounded question answering. PDF-to-Markdown has
-[PyMuPDF4LLM](https://github.com/pymupdf/RAG), [Marker](https://github.com/datalab-to/marker),
-[Docling](https://github.com/docling-project/docling) and [MinerU](https://github.com/opendatalab/MinerU).
+The *second half* of the problem is already well served: paper-search-mcp covers
+many search sources with OA fallbacks, zotero-mcp turns an existing Zotero library
+into an MCP server, paper-qa does citation-grounded QA, and Docling/Marker/MinerU
+turn PDFs into Markdown.
 
-What is hard to find is an end-to-end loop that a researcher with an institutional
-subscription can actually run on their own machine:
+What is hard to find is an **end-to-end loop a subscription-holding researcher can
+run on their own machine**:
 
-1. **Subscription acquisition is the gap.** Most tools download open-access PDFs only.
-   Researchers need the published version through their library proxy (EZproxy-style).
-   The working trick is hostname rewriting — `www.nature.com/...` becomes
-   `www-nature-com.<proxy-domain>/...` — plus reuse of a real Chrome login session.
-2. **Idempotent incremental ingestion.** One command should take a downloaded PDF to
+| Need | CiteLoop | paper-search-mcp | zotero-mcp | paper-qa |
+|---|---|---|---|---|
+| Multi-source search | ✅ | ✅ (broader) | — | partial |
+| Legal OA full text | ✅ | ✅ | partial | ✅ |
+| Institutional-proxy PDF download | ✅ (configurable) | — | — | — |
+| Download → chunk → embed one command | ✅ | — | — | ✅ (own pipeline) |
+| Local single-file store | ✅ SQLite | — | Chroma | ✅ |
+| MCP server | ✅ | ✅ | ✅ | not primary |
+| Answer synthesis | — (agent's job) | — | — | ✅ |
+
+Three things here are genuinely less common, and they are the point of this repo:
+
+1. **Subscription-first acquisition.** Publisher PDFs through *your* library proxy
+   (EZproxy-style), using hostname rewriting plus a real Chrome profile that already
+   holds your login. No passwords, no shadow libraries, no VPN assumptions.
+2. **Idempotent incremental ingestion.** One command takes a downloaded PDF to
    searchable knowledge: deduplicate by DOI/title, embed only new chunks, index
-   incrementally, and be safe to re-run.
+   incrementally, safe to re-run and cheap to re-run.
 3. **A single-file knowledge store.** A personal library is ~10³ papers / ~10⁵ chunks.
-   SQLite + FTS5 + float32 BLOBs is enough; no Qdrant/Chroma/faiss to operate, back up,
-   or explain.
+   SQLite + FTS5 + float32 BLOBs is enough; nothing to operate, back up, or explain.
 
-Packaging over MCP, hybrid retrieval, and paragraph-aware chunking are *integration*
-of known best practices — see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for an
-honest comparison and roadmap.
+MCP packaging, hybrid retrieval and paragraph-aware chunking are **integration of
+known best practices**, not invention; [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+says so explicitly and lists the roadmap for the parts that are still basic.
+
+---
+
+## What it looks like
+
+Real output from a local run (abridged; open-access example, no subscription needed):
+
+```
+$ citeloop search "research data citation rate" --limit 3
+1. Sharing Detailed Research Data Is Associated with Increased Citation Rate (2007) - PLoS ONE
+   DOI: 10.1371/journal.pone.0000308 | OA: yes
+2. ...
+
+$ citeloop abstract 10.1371/journal.pone.0000308
+title: Sharing Detailed Research Data Is Associated with Increased Citation Rate
+authors: Heather A. Piwowar, Roger S. Day, Douglas B. Fridsma
+year: 2007 | venue: PLoS ONE | cited by: 1100
+sources: openalex, europepmc, crossref
+abstract: Sharing research data is a practice that can increase citation rates ...
+
+$ citeloop ingest ./Piwowar-2007.pdf --doi 10.1371/journal.pone.0000308
+{"ok": true, "doc_name": "M85801C3_Piwowar et al. - 2007 - Sharing Detailed Research Data ...",
+ "chunks": 13, "vectors": 13, "new_chunks": 13, "bytes": 91408}
+
+$ citeloop query "research data citation rate" --top-k 2
+[0.0320] M85801C3_Piwowar et al. - 2007 - ...
+  [Sharing Detailed Research Data ... | 2007 | PLoS ONE] ... findings ...
+```
+
+Agent side (MCP) exposes the same actions as tools: `scholar_search`,
+`paper_abstract`, `paper_fulltext`, `paper_oa_pdf`, `paper_fetch`, `paper_ingest`,
+`kb_search`, `kb_stats`. The tool descriptions steer models away from the usual
+failure modes: Google Scholar scraping, rate-limited API calls by hand, and
+`web_fetch` on publisher landing pages (cross-origin login redirects and reCAPTCHA
+walls return almost nothing).
 
 ---
 
 ## Quick start
 
-Requirements: Python 3.11+, `pip install -e ".[embed]"` (DashScope embeddings by
-default; any embedding function can be swapped — see config), and optionally
-Node.js + [`agent-browser`](https://github.com/vercel-labs/agent-browser) + Google
-Chrome for the subscription-download path.
-
 ```bash
-git clone <this repo> && cd citeloop
-python -m venv .venv && . .venv/bin/activate       # Windows: .venv\Scripts\activate
-pip install -e ".[embed]"
-cp .env.example .env                                # fill in what you need
+git clone https://github.com/HowieRuan/citeloop && cd citeloop
+python -m venv .venv && . .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -e ".[embed]"                            # DashScope embeddings (default)
+cp .env.example .env                                 # fill in your values
 ```
 
-### Search, read, fetch, ingest
+`search` / `abstract` / `fulltext` work with no keys beyond `CITELOOP_MAILTO`
+(polite API pool contact). Ingestion needs an embedding provider key.
 
 ```bash
-citeloop search "graph neural networks for molecular property prediction" --limit 5
-citeloop abstract 10.1038/s41586-020-2649-2
+citeloop search "graph neural networks for molecular property prediction"
 citeloop fulltext 10.1038/s41586-020-2649-2 --chars 4000
-citeloop oa 10.1371/journal.pone.0000308
-citeloop fetch 10.1371/journal.pone.0000308            # OA path
-citeloop fetch 10.1234/your-subscribed-doi             # proxy path (needs login once)
-citeloop ingest ./paper.pdf --doi 10.1234/example
-citeloop query "how are GNNs trained on molecules?" --top-k 5
+citeloop fetch 10.1371/journal.pone.0000308           # OA path (no proxy configured)
+citeloop query "how are GNNs trained on molecules?"
 citeloop stats
 ```
 
-### Give it to an agent (MCP)
+### As an MCP server
 
 ```json
 {
@@ -90,111 +121,120 @@ citeloop stats
 }
 ```
 
-Tools: `scholar_search`, `paper_abstract`, `paper_fulltext`, `paper_oa_pdf`,
-`paper_fetch`, `paper_ingest`, `kb_search`, `kb_stats`.
-Copy [skills/literature-loop/SKILL.md](skills/literature-loop/SKILL.md) into your
-agent's skills directory if your harness supports skill files.
+### As an agent skill
 
-### Configure the institutional proxy (once)
+Copy `skills/literature-loop/` into your harness's skills directory. English
+[`SKILL.md`](skills/literature-loop/SKILL.md) and Chinese
+[`SKILL.zh.md`](skills/literature-loop/SKILL.zh.md) are provided.
+
+### Subscription PDFs (optional)
 
 ```bash
 # .env
 CITELOOP_PROXY_SUFFIX=".ezproxy.your-university.edu"
 CITELOOP_PROXY_LOGIN_URL="https://ezproxy.your-university.edu/login"
-CITELOOP_BROWSER_PROFILE="/path/to/a/chrome-profile"   # a profile you are signed in with
-# CITELOOP_AGENT_BROWSER="/path/to/agent-browser"       # if not on PATH
+CITELOOP_BROWSER_PROFILE="/path/to/chrome-profile-already-signed-in"
 ```
 
-First-time login (the only manual step, because 2FA must stay with the human):
+Sign in once, in a real browser window (2FA stays with the human):
 
 ```bash
-agent-browser --profile "$CITELOOP_BROWSER_PROFILE" --headed \
-  open "$CITELOOP_PROXY_LOGIN_URL"
-# sign in in the opened window, close it, then `citeloop fetch <doi>` works headlessly
+agent-browser --profile "$CITELOOP_BROWSER_PROFILE" --headed open "$CITELOOP_PROXY_LOGIN_URL"
 ```
 
-CiteLoop never sees or stores your credentials; it reuses the browser profile's
-cookies only for requests to the configured proxy suffix.
+CiteLoop never sees or stores credentials; it reuses the profile's cookies for
+requests to the configured proxy suffix only. **Use only for your own entitlement;
+personal reading, no redistribution.** See [docs/COMPLIANCE.md](docs/COMPLIANCE.md).
 
 ---
 
-## MCP tools
+## Design in one screen
 
-| Tool | What it returns |
+```
+search (OpenAlex / Europe PMC / Crossref / arXiv)
+   → abstract / OA fulltext          # legal open-access first: Europe PMC JATS XML, OA PDF, arXiv
+   → fetch through your proxy        # dash-host rewrite + Chrome login cookies (subscription only)
+   → chunk + embed                   # paragraph → sentence → hard cut, 2.5k chars, 400 overlap
+   → SQLite single file              # chunks + float32 vectors + FTS5(trigram)
+   → hybrid retrieval                # cosine top-50 + BM25 top-50, RRF k=60
+   → MCP tools for the agent         # research actions, not data sources
+```
+
+- **Search space first** — multi-source with retries/backoff, per-host throttling,
+  7-day disk cache, DOI/title de-duplication.
+- **Legal-first reading** — `paper_fulltext` never touches the proxy; it resolves
+  Europe PMC JATS XML → OA PDF → arXiv/bioRxiv JATS and says so honestly when only
+  an abstract exists.
+- **Subscription last, and explicit** — only `paper_fetch` uses the proxy; failures
+  report `needs_login` instead of silently retrying forever.
+- **Hash-keyed embeddings** — re-ingesting is free for seen text; one document in,
+  a few new chunks embedded.
+- **Nothing to operate** — one file to back up or delete; no daemon, no vector DB.
+
+Details and upgrade path: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+---
+
+## Measured (small sample, 2026-12, one Windows laptop)
+
+These are honest single-run observations, not a benchmark:
+
+| Operation | Observation |
 |---|---|
-| `scholar_search` | Multi-source search with retries, caching, DOI/title de-dup, OA links |
-| `paper_abstract` | Merged metadata + abstract (OpenAlex → Europe PMC → Crossref → S2/PubMed fallback) |
-| `paper_fulltext` | Legal OA full text (Europe PMC JATS XML → OA PDF → arXiv/bioRxiv), paginated |
-| `paper_oa_pdf` | A legal OA PDF URL for a DOI, or an explicit negative |
-| `paper_fetch` | Download through the configured proxy (or OA), followed by ingestion |
-| `paper_ingest` | Chunk + embed a local PDF into the SQLite store |
-| `kb_search` | Hybrid vector + FTS5 search over the local store |
-| `kb_stats` | Document / chunk / vector counts |
+| `scholar_search` (3-source query) | 3 useful hits with abstracts/OA links in ~2–5 s (API-bound) |
+| `paper_fulltext` (Nature paper, PMC) | 56,891 chars JATS-parsed plain text, ~2 API calls |
+| PDF download (1.95 MB publisher PDF) | ~14 s including headless browser navigation (warm login profile) |
+| Ingest one 7-page OA paper | 13 chunks / 13 vectors, 26 s cold (metadata fetch + 2 embedding batches) |
+| Store size after that paper | 274 KB SQLite (13 × 1024-dim vectors + text + FTS) |
+| `citeloop query` | 7.7 s cold end-to-end — dominated by the query-embedding API call |
+| `tests/` smoke suite | 8 tests, <1 s, no network |
 
-The tool descriptions steer models away from the common failure modes:
-scraping Google Scholar, hitting rate-limited APIs directly, or `web_fetch`ing
-publisher landing pages (cross-origin IdP redirects / reCAPTCHA return almost no text).
+The slow parts are remote APIs, not the local store. Re-running ingest on an
+already-present paper is a hash lookup: milliseconds.
 
-## Knowledge store
+---
 
-```
-$CITELOOP_HOME/knowledge.db      chunks, embeddings (float32 BLOB), documents, FTS5(trigram)
-$CITELOOP_HOME/pdfs/             original PDFs, named  <key>_<Author> et al. - <year> - <title>.pdf
-$CITELOOP_HOME/markdown/         extracted plain text (no figures/OCR)
-$CITELOOP_HOME/cache/scholar/    on-disk API cache (7-day TTL)
-```
+## Known limitations
 
-Chunking defaults: paragraph → sentence → hard cut at ~2,500 chars with ~400 chars
-overlap, reference list stripped, metadata header prepended to each chunk. Retrieval
-is cosine over an in-memory normalised matrix plus FTS5/BM25, fused with Reciprocal
-Rank Fusion (k=60).
-
-All paths and model names are environment variables — see [.env.example](.env.example).
-
-## Honest limitations
-
-- Plain-text extraction only: no figure/table reconstruction, no formulas to LaTeX,
-  scanned PDFs need your own OCR step. Roadmap: optional Docling/Marker/LiteParse backends.
-- Paragraph-level chunking, not section-classified. The store is ready for a
-  `section` column; a section-aware chunker is a known upgrade.
-- Embeddings default to DashScope (`text-embedding-v4`); the interface is one function
-  (`Store._embed`), easy to point at a local model.
-- Single-writer SQLite: fine for a personal library, not multi-user.
-- Importing an existing Zotero library is out of scope for v0.1 (the extraction this
-  came from had a Zotero bridge; a Zotero-API importer is on the roadmap).
-- Institutional proxy patterns differ; the dash-host rewrite covers EZproxy-style
-  deployments, not VPN/IP-only access.
+- Plain text only: no figure/table reconstruction, no formulas to LaTeX; scanned
+  PDFs need your own OCR step.
+- Paragraph-level chunking, not section-classified (the schema has a `section`
+  column; a section-aware chunker is the first roadmap item).
+- Default embeddings use DashScope `text-embedding-v4` (configurable). Changing the
+  model requires re-embedding the store.
+- Single-writer SQLite: fine for personal use, not multi-user.
+- Institutional proxy support targets EZproxy-style hostname rewriting; VPN-only or
+  IP-only access is out of scope.
+- Zotero import/export is not in v0.1 (roadmap).
+- No reranker yet; RRF + cosine + BM25 only.
 
 ## Roadmap
 
-- [ ] Section-aware chunking and section filters (Docling `HybridChunker` / Marker chunks)
-- [ ] Optional reranker (Qwen3-Reranker-0.6B / bge-reranker-v2-m3) behind a flag
-- [ ] Contextual retrieval (LLM-generated chunk context) as an opt-in ingestion mode
-- [ ] Zotero API importer + write-back of ingested DOIs
-- [ ] PDF page/bbox provenance for every chunk (LiteParse)
-- [ ] `sqlite-vec` backend for larger libraries
-- [ ] Supplementary-material and figure-caption extraction
+1. Section-aware chunking + section filters (Europe PMC `<sec>`, Docling/Marker for PDFs).
+2. Optional reranker (Qwen3-Reranker-0.6B / bge-reranker-v2-m3).
+3. Opt-in contextual retrieval (LLM context per chunk).
+4. Page/bbox provenance per chunk (LiteParse).
+5. Zotero API importer + write-back.
+6. Supplementary-material and figure-caption extraction.
 
 ## Prior art and acknowledgements
 
-CiteLoop stands on many shoulders: Europe PMC, OpenAlex, Crossref, Unpaywall, arXiv
-and bioRxiv APIs for legal metadata/full text; PyMuPDF for extraction; the MCP
-protocol; and the ideas in paper-search-mcp, zotero-mcp, paper-qa, Docling, Marker,
-MinerU and Anthropic's contextual-retrieval study. See
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for specific links.
-
-## 中文简介
-
-CiteLoop 是一个「本地优先」的文献循环工具：多源检索 → 合法性优先（先找开放获取
-全文）→ 本人机构订阅的论文用本地 Chrome 登录态经图书馆代理下载 PDF → 切片、向量化、
-写入单个 SQLite 知识库 → 以 MCP 工具的形式交给 AI agent 检索与阅读。
-
-它**不保存你的账号密码**，只复用浏览器登录态；也**不包含任何机构、个人或未发表
-材料的信息**，所有配置都在 `.env`。使用订阅内容请遵守图书馆协议：仅限本人阅读、
-限速、不得转发。快速开始见上方的 Quick start；架构与取舍见 `docs/ARCHITECTURE.md`。
+- **APIs**: [OpenAlex](https://docs.openalex.org/), [Europe PMC](https://europepmc.org/restfulwebservice),
+  [Crossref](https://api.crossref.org/), [Unpaywall](https://unpaywall.org/products/api),
+  [arXiv](https://info.arxiv.org/help/api/), [bioRxiv](https://api.biorxiv.org/).
+- **Adjacent tools**: [paper-search-mcp](https://github.com/openags/paper-search-mcp),
+  [zotero-mcp](https://github.com/54yyyu/zotero-mcp),
+  [paper-qa](https://github.com/Future-House/paper-qa).
+- **Parsing**: [PyMuPDF](https://github.com/pymupdf/PyMuPDF),
+  [Marker](https://github.com/datalab-to/marker),
+  [Docling](https://github.com/docling-project/docling),
+  [MinerU](https://github.com/opendatalab/MinerU),
+  [LiteParse](https://github.com/run-llama/liteparse).
+- **Retrieval ideas**: Anthropic's contextual-retrieval study; RRF (Cormack et al.).
+- **Browser automation**: [agent-browser](https://github.com/vercel-labs/agent-browser).
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Not affiliated with any publisher, library, or
-institution. Provided as-is, no warranty; you are responsible for complying with
-the terms of the sources you access.
+MIT — see [LICENSE](LICENSE). Not affiliated with any publisher, library, vendor or
+institution. Provided as-is; you are responsible for complying with the terms of the
+sources you access.

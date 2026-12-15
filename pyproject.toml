@@ -11,6 +11,7 @@ requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [{ name = "CiteLoop contributors" }]
 keywords = ["academic", "literature", "mcp", "rag", "ezproxy", "sqlite", "research"]
+urls = { Homepage = "https://github.com/HowieRuan/citeloop", Issues = "https://github.com/HowieRuan/citeloop/issues" }
 classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Science/Research",
@@ -35,3 +36,4 @@ citeloop-mcp = "citeloop.server:main"
 
 [tool.setuptools.packages.find]
 include = ["citeloop*"]
+
